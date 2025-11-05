@@ -72,7 +72,7 @@
     .cats-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
     .cat{
       background:var(--card);border:1px solid rgba(255,255,255,.06);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;
-      user-select:none
+      user-select:none; touch-action:manipulation;
     }
     .cat[draggable="true"]{cursor:grab}
     .cat.dragover{outline:2px dashed var(--brand);}
@@ -109,6 +109,7 @@
 
     dialog{border:1px solid rgba(255,255,255,.12);background:rgba(14,18,26,.95);color:var(--text);border-radius:16px;max-width:520px;width:92%;padding:16px;box-shadow:var(--shadow)}
     dialog::backdrop{background:rgba(0,0,0,.55)}
+    .dlg-actions{display:flex;align-items:center;margin-top:10px}
 
     /* SETTINGS */
     .center{display:grid;place-items:center}
@@ -216,7 +217,7 @@
             <button class="btn sm flat" id="btnNewCat">+ Nuova categoria</button>
           </div>
         </div>
-        <p class="muted" style="margin-top:6px">Trascina per riordinare (su/giù, destra/sinistra). Tocca una categoria per rinominarla.</p>
+        <p class="muted" style="margin-top:6px">Trascina per riordinare (su/giù, destra/sinistra). Tocca una categoria o il pulsante Rinomina per modificarla.</p>
         <div id="catsManageGrid" class="cats-grid" style="margin-top:10px"></div>
       </div>
 
@@ -243,9 +244,9 @@
 </div>
 
 <!-- DIALOG: AGGIUNGI / MODIFICA TRANSAZIONE -->
-<dialog id="dlgTx">
-  <form method="dialog" id="formTx">
-    <h3 style="margin:0 0 6px 0">Movimento</h3>
+<dialog id="dlgTx" aria-labelledby="dlgTxTitle">
+  <form id="formTx" novalidate>
+    <h3 style="margin:0 0 6px 0" id="dlgTxTitle">Movimento</h3>
     <div class="row" style="margin:8px 0 4px 0">
       <div class="seg" role="group" aria-label="tipo">
         <button type="button" class="active" data-type="income">Entrata</button>
@@ -260,37 +261,37 @@
     <div class="field"><label>Categoria</label><select id="txCategory"></select></div>
     <div class="field"><label>Data</label><input type="date" id="txDate"></div>
     <div class="field"><label>Nota</label><input type="text" id="txNote" placeholder="Opzionale"></div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn" value="save">Salva</button>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="txSave">Salva</button>
       <div class="spacer"></div>
-      <button class="btn ghost" value="cancel">Annulla</button>
+      <button type="button" class="btn ghost" id="txCancel">Annulla</button>
     </div>
   </form>
 </dialog>
 
-<!-- DIALOG: NUOVA/RINOMINA CATEGORIA (fix bug tastiera) -->
-<dialog id="dlgCat">
-  <form method="dialog" id="formCat">
+<!-- DIALOG: NUOVA/RINOMINA CATEGORIA (fix bug tastiera: gestione manuale, no method=dialog) -->
+<dialog id="dlgCat" aria-labelledby="dlgCatTitle">
+  <form id="formCat" novalidate>
     <h3 style="margin:0 0 6px 0" id="dlgCatTitle">Nuova categoria</h3>
     <div class="field"><label for="catName">Nome</label><input id="catName" type="text" autocomplete="off" required maxlength="26" placeholder="Es. Spesa, Casa ..."></div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn" value="save">Salva</button>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="catSave">Salva</button>
       <div class="spacer"></div>
-      <button class="btn ghost" value="cancel">Annulla</button>
+      <button type="button" class="btn ghost" id="catCancel">Annulla</button>
     </div>
   </form>
 </dialog>
 
-<!-- DIALOG: AGGIUNGI BUDGET -->
-<dialog id="dlgBudget">
-  <form method="dialog" id="formBudget">
-    <h3 style="margin:0 0 6px 0">Aggiungi budget</h3>
+<!-- DIALOG: AGGIUNGI BUDGET (gestione manuale) -->
+<dialog id="dlgBudget" aria-labelledby="dlgBudgetTitle">
+  <form id="formBudget" novalidate>
+    <h3 style="margin:0 0 6px 0" id="dlgBudgetTitle">Aggiungi budget</h3>
     <div class="field"><label>Categoria</label><select id="budgetCategory"></select></div>
     <div class="field"><label>Importo mensile</label><input required inputmode="decimal" type="number" step="0.01" min="0" id="budgetAmount"></div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn" value="save">Salva</button>
+    <div class="dlg-actions">
+      <button type="button" class="btn" id="budgetSave">Salva</button>
       <div class="spacer"></div>
-      <button class="btn ghost" value="cancel">Annulla</button>
+      <button type="button" class="btn ghost" id="budgetCancel">Annulla</button>
     </div>
   </form>
 </dialog>
@@ -305,7 +306,7 @@
     const img = new Image();
     const svg64 = btoa(unescape(encodeURIComponent(svgLogo)));
     img.src = 'data:image/svg+xml;base64,' + svg64;
-    await new Promise(r => img.onload = r);
+    await new Promise(r => { img.onload = r; img.onerror = r; });
     const c = document.createElement('canvas');
     c.width = c.height = size;
     const ctx = c.getContext('2d');
@@ -427,11 +428,20 @@
         </div>
         <div class="cat-foot">
           <div>${over>0?`<span class='danger-text'>Sforato di ${fmt(over)}</span>`: (bud>0?`Rimasti ${fmt(Math.max(bud-sp,0))}`:'Senza budget')}</div>
-          <button class="btn sm flat" data-act="quickAdd" data-id="${c.id}">+ Movimento</button>
+          <div class="row">
+            <button class="btn sm flat" data-act="rename" data-id="${c.id}">Rinomina</button>
+            <button class="btn sm flat" data-act="quickAdd" data-id="${c.id}">+ Movimento</button>
+          </div>
         </div>`;
+      // tap su card per rinominare (richiesta UX)
+      el.addEventListener('click', (ev)=>{
+        if(ev.target.closest('button')) return; // già gestito
+        openCatDialog({id:c.id, name:c.name});
+      });
       grid.appendChild(el);
     }
     enableCatDnD('#catsGrid');
+    enableTouchReorder('#catsGrid');
   }
 
   function renderCatsManage(){
@@ -447,9 +457,14 @@
           <button class="btn sm danger" data-act="delcat" data-id="${c.id}">Elimina</button>
         </div>
       `;
+      card.addEventListener('click', (ev)=>{
+        if(ev.target.closest('button')) return; // evita doppio
+        openCatDialog({id:c.id, name:c.name});
+      });
       cont.appendChild(card);
     }
     enableCatDnD('#catsManageGrid');
+    enableTouchReorder('#catsManageGrid');
   }
 
   function renderTxList(){
@@ -536,7 +551,7 @@
     b.classList.add('active'); renderTxList();
   }));
 
-  // Quick Add da categorie
+  // Quick Add / Edit / Delete / Rename / Budget Save delegati a body
   document.body.addEventListener('click', (e)=>{
     const act = e.target.closest('[data-act]'); if(!act) return;
     const id = act.dataset.id;
@@ -544,7 +559,9 @@
       case 'quickAdd': openTxDialog({categoryId:id}); break;
       case 'edittx':  editTx(id); break;
       case 'deltx':   delTx(id); break;
-      case 'rename':  openCatDialog({id}); break;
+      case 'rename':  {
+        const c = state.categories.find(x=>x.id===id); if(c) openCatDialog({id, name:c.name});
+      } break;
       case 'delcat':  delCat(id); break;
       case 'setbud': /* handled via input */ break;
       case 'savebud': saveBudgetFor(id); break;
@@ -581,7 +598,7 @@
   currencySelect.value = state.settings.currency || 'EUR';
   currencySelect.addEventListener('change', ()=>{ state.settings.currency = currencySelect.value; save(); refresh(); });
 
-  // Drag & Drop categorie (riuso)
+  // Drag & Drop desktop
   function enableCatDnD(selector){
     const grid = document.querySelector(selector);
     if(!grid) return;
@@ -594,22 +611,53 @@
         el.classList.remove('dragover');
         const targetId = el.dataset.id;
         if(!dragId || dragId===targetId) return;
-        const arr = state.categories;
-        const from = arr.findIndex(c=>c.id===dragId);
-        const to   = arr.findIndex(c=>c.id===targetId);
-        const [moved] = arr.splice(from,1);
-        arr.splice(to,0,moved);
-        arr.forEach((c,i)=> c.order=i);
-        save(); renderCategories(); renderCatsManage();
+        reorderCategory(dragId, targetId);
       });
     });
   }
 
+  // Touch reorder (mobile) – semplice: prendi target sotto il dito a rilascio
+  function enableTouchReorder(selector){
+    const grid = document.querySelector(selector); if(!grid) return;
+    if(!('ontouchstart' in window || navigator.maxTouchPoints>0)) return; // solo mobile
+    grid.querySelectorAll('.cat').forEach(el=>{
+      let active = false;
+      el.addEventListener('touchstart', ()=>{ active=true; el.classList.add('dragover'); }, {passive:true});
+      el.addEventListener('touchmove', (ev)=>{
+        if(!active) return; const t = ev.touches[0];
+        const target = document.elementFromPoint(t.clientX, t.clientY);
+        grid.querySelectorAll('.cat').forEach(x=>x.classList.remove('dragover'));
+        const card = target?.closest('.cat'); if(card) card.classList.add('dragover');
+      }, {passive:true});
+      el.addEventListener('touchend', (ev)=>{
+        if(!active) return; active=false;
+        grid.querySelectorAll('.cat').forEach(x=>x.classList.remove('dragover'));
+        const t = ev.changedTouches[0];
+        const target = document.elementFromPoint(t.clientX, t.clientY)?.closest('.cat');
+        const dragId = el.dataset.id; const targetId = target?.dataset.id;
+        if(targetId && dragId && dragId!==targetId){ reorderCategory(dragId, targetId); }
+      });
+    });
+  }
+
+  function reorderCategory(fromId, toId){
+    const arr = state.categories;
+    const from = arr.findIndex(c=>c.id===fromId);
+    const to   = arr.findIndex(c=>c.id===toId);
+    if(from<0 || to<0) return;
+    const [moved] = arr.splice(from,1);
+    arr.splice(to,0,moved);
+    arr.forEach((c,i)=> c.order=i);
+    save(); renderCategories(); renderCatsManage(); renderBudget();
+  }
+
   // =============================
-  // DIALOGS
+  // DIALOGS (gestiti manualmente per evitare chiusure inattese tastiera iOS)
   // =============================
   const dlgTx = $('#dlgTx');
   const formTx = $('#formTx');
+  const txSave = $('#txSave');
+  const txCancel = $('#txCancel');
   function openTxDialog(preset={}){
     // set default
     const typeBtns = formTx.querySelectorAll('[data-type]');
@@ -634,29 +682,27 @@
     typeBtns.forEach(b=> b.onclick = ()=>{ typeBtns.forEach(x=>x.classList.remove('active')); b.classList.add('active'); });
     walletBtns.forEach(b=> b.onclick = ()=>{ walletBtns.forEach(x=>x.classList.remove('active')); b.classList.add('active'); });
 
-    dlgTx.returnValue='cancel';
-    dlgTx.showModal();
-    dlgTx.onclose = ()=>{
-      if(dlgTx.returnValue==='save'){
-        const t = {
-          id: preset.id || uid(),
-          type: formTx.querySelector('[data-type].active').dataset.type,
-          wallet: formTx.querySelector('[data-wallet].active').dataset.wallet,
-          amount: Number($('#txAmount').value || 0),
-          categoryId: $('#txCategory').value,
-          dateISO: $('#txDate').value,
-          note: $('#txNote').value.trim()
-        };
-        if(!t.amount) return;
-        if(preset.id){ // update
-          const idx = state.transactions.findIndex(x=>x.id===preset.id);
-          if(idx>-1) state.transactions[idx]=t;
-        } else { state.transactions.push(t); }
-        save();
-        refresh();
-        switchView('transazioni'); renderTxList();
-      }
-    }
+    txSave.onclick = ()=>{
+      if(!$('#txAmount').value){ alert('Inserisci un importo'); return; }
+      const t = {
+        id: preset.id || uid(),
+        type: formTx.querySelector('[data-type].active').dataset.type,
+        wallet: formTx.querySelector('[data-wallet].active').dataset.wallet,
+        amount: Number($('#txAmount').value || 0),
+        categoryId: $('#txCategory').value,
+        dateISO: $('#txDate').value,
+        note: $('#txNote').value.trim()
+      };
+      if(preset.id){
+        const idx = state.transactions.findIndex(x=>x.id===preset.id);
+        if(idx>-1) state.transactions[idx]=t;
+      } else { state.transactions.push(t); }
+      save(); refresh(); switchView('transazioni'); renderTxList(); dlgTx.close();
+    };
+    txCancel.onclick = ()=> dlgTx.close();
+
+    // Apertura dialog
+    try{ dlgTx.showModal(); }catch{ dlgTx.setAttribute('open',''); }
   }
 
   function editTx(id){
@@ -670,48 +716,52 @@
 
   // Categoria dialog
   const dlgCat = $('#dlgCat');
+  const catSave = $('#catSave');
+  const catCancel = $('#catCancel');
   function openCatDialog(preset={}){
     $('#dlgCatTitle').textContent = preset.id? 'Rinomina categoria' : 'Nuova categoria';
     $('#catName').value = preset.name || '';
-    dlgCat.returnValue = 'cancel';
-    dlgCat.showModal();
-    dlgCat.onclose = ()=>{
-      if(dlgCat.returnValue==='save'){
-        const name = $('#catName').value.trim(); if(!name) return;
-        if(preset.id){
-          const c = state.categories.find(x=>x.id===preset.id); if(c){ c.name = name; save(); renderCatsManage(); renderCategories(); }
-        } else {
-          const c = {id:uid(), name, color:varBrand(), order: state.categories.length};
-          state.categories.push(c); save(); renderCatsManage(); renderCategories();
-        }
+
+    catSave.onclick = ()=>{
+      const name = $('#catName').value.trim(); if(!name) return alert('Inserisci un nome');
+      if(preset.id){
+        const c = state.categories.find(x=>x.id===preset.id); if(c){ c.name = name; save(); renderCatsManage(); renderCategories(); }
+      } else {
+        const c = {id:uid(), name, color:varBrand(), order: state.categories.length};
+        state.categories.push(c); save(); renderCatsManage(); renderCategories();
       }
-    }
+      dlgCat.close();
+    };
+    catCancel.onclick = ()=> dlgCat.close();
+
+    try{ dlgCat.showModal(); }catch{ dlgCat.setAttribute('open',''); }
   }
 
   function delCat(id){
     if(!confirm('Eliminare questa categoria? I movimenti associati non verranno cancellati.')) return;
     state.categories = state.categories.filter(x=>x.id!==id);
-    // rimuovi anche budget per questa categoria nel mese
     for(const k of Object.keys(state.budgets)) delete state.budgets[k]?.[id];
     save(); renderCatsManage(); renderCategories(); renderBudget();
   }
 
   // Budget dialog
   const dlgBudget = $('#dlgBudget');
+  const budgetSave = $('#budgetSave');
+  const budgetCancel = $('#budgetCancel');
   function openBudgetDialog(){
     const sel = $('#budgetCategory'); sel.innerHTML='';
     for(const c of state.categories){ const o=document.createElement('option'); o.value=c.id; o.textContent=c.name; sel.appendChild(o); }
     $('#budgetAmount').value='';
-    dlgBudget.returnValue='cancel';
-    dlgBudget.showModal();
-    dlgBudget.onclose = ()=>{
-      if(dlgBudget.returnValue==='save'){
-        const cid = $('#budgetCategory').value; const amt = Number($('#budgetAmount').value||0);
-        if(!cid || !amt) return;
-        state.budgets[currentYM] = state.budgets[currentYM] || {};
-        state.budgets[currentYM][cid] = amt; save(); renderBudget(); renderCategories();
-      }
-    }
+
+    budgetSave.onclick = ()=>{
+      const cid = $('#budgetCategory').value; const amt = Number($('#budgetAmount').value||0);
+      if(!cid || !amt) return alert('Inserisci un importo');
+      state.budgets[currentYM] = state.budgets[currentYM] || {};
+      state.budgets[currentYM][cid] = amt; save(); renderBudget(); renderCategories(); dlgBudget.close();
+    };
+    budgetCancel.onclick = ()=> dlgBudget.close();
+
+    try{ dlgBudget.showModal(); }catch{ dlgBudget.setAttribute('open',''); }
   }
   function saveBudgetFor(cid){
     const input = document.querySelector(`input[data-act="setbud"][data-id="${cid}"]`);
@@ -721,14 +771,13 @@
   }
 
   // =============================
-  // EXPORT PDF (senza librerie esterne): apre finestra di stampa
+  // EXPORT PDF (senza librerie esterne): apre finestra/stampa; fallback blob
   // =============================
   function exportPDF(){
     const s = sums(currentYM);
     const budgets = state.budgets[currentYM] || {};
     const spent = spentByCategory(currentYM);
     const txs = txOfMonth(currentYM).sort((a,b)=> (a.dateISO>b.dateISO?1:-1));
-    const cur = state.settings.currency;
 
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Financy - Export</title>
       <style>body{font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;margin:24px;} h1{margin:0 0 4px 0} .muted{color:#555}
@@ -760,15 +809,21 @@
       </tbody></table>
       <script>window.onload = ()=> setTimeout(()=> window.print(), 100);<\/script>
       </body></html>`;
-    const w = window.open('', '_blank');
-    w.document.open(); w.document.write(html); w.document.close();
+
+    try{
+      const w = window.open('', '_blank');
+      w.document.open(); w.document.write(html); w.document.close();
+    } catch(e){
+      const blob = new Blob([html], {type:'text/html'});
+      const url = URL.createObjectURL(blob);
+      location.href = url;
+    }
   }
 
   // =============================
-  // PWA: Manifest + Service Worker inline
+  // PWA: Manifest + Service Worker inline (con fallback se blob non supportato)
   // =============================
   async function setupPWA(){
-    // genera PNG da SVG (192, 512, 180 per iOS)
     const icon192 = await svgToPng(192);
     const icon512 = await svgToPng(512);
     const icon180 = await svgToPng(180);
@@ -793,7 +848,7 @@
     const link = document.createElement('link');
     link.rel='manifest'; link.href=url; document.head.appendChild(link);
 
-    // Service worker (cache base)
+    // Service worker (cache base) – alcuni browser non accettano blob: per SW
     const swCode = `
       const CACHE='financy-cache-v2';
       self.addEventListener('install', e=>{
@@ -813,17 +868,19 @@
         );
       });
     `;
-    const swBlob = new Blob([swCode], {type:'text/javascript'});
-    const swURL = URL.createObjectURL(swBlob);
-    if('serviceWorker' in navigator){ try{ await navigator.serviceWorker.register(swURL); }catch(e){ console.warn('SW failed', e);} }
+    try{
+      const swBlob = new Blob([swCode], {type:'text/javascript'});
+      const swURL = URL.createObjectURL(swBlob);
+      if('serviceWorker' in navigator){ await navigator.serviceWorker.register(swURL); }
+    }catch(err){
+      console.warn('ServiceWorker non registrato (possibile blocco blob:). L\'app funziona comunque offline limitatamente alla cache della pagina.', err);
+    }
   }
 
   // =============================
   // INIT & REFRESH
   // =============================
   function refresh(){ renderMonthHeader(); renderKPIs(); renderCategories(); renderBudget(); }
-
-  // Click spostamento tra viste dal brand/tabs già gestito
 
   // Inizializza
   refresh();
